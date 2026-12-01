@@ -39,13 +39,17 @@ function createMemoryStorage(): Storage {
   };
 }
 
-function steerAndStepToward(game: SnakeGame, target: Point): GameEvent[] {
+function steerAndStepToward(game: SnakeGame, target: Point, slotIndex = 0): GameEvent[] {
   const state = game.getState();
   if (state.status !== 'RUNNING') {
     return [];
   }
-  const head = state.snake.segments[0];
-  const body = state.snake.segments;
+  const snake = state.snakes.find((s) => s.slotIndex === slotIndex && s.alive);
+  if (!snake) {
+    return [];
+  }
+  const head = snake.segments[0];
+  const body = snake.segments;
   const cols = game.config.cols;
   const rows = game.config.rows;
 
@@ -53,7 +57,7 @@ function steerAndStepToward(game: SnakeGame, target: Point): GameEvent[] {
   let bestDist = Infinity;
 
   for (const dir of ALL_DIRS) {
-    if (isOppositeDirection(state.snake.direction, dir)) {
+    if (isOppositeDirection(snake.direction, dir)) {
       continue;
     }
     const delta = directionDelta(dir);
@@ -76,8 +80,8 @@ function steerAndStepToward(game: SnakeGame, target: Point): GameEvent[] {
     }
   }
 
-  if (bestDir && bestDir !== state.snake.direction) {
-    game.queueDirection(bestDir);
+  if (bestDir && bestDir !== snake.direction) {
+    game.queueDirection(bestDir, slotIndex);
   }
   return game.step();
 }
@@ -87,17 +91,14 @@ describe('3.1 queueDirection turn buffering', () => {
     const game = new SnakeGame({ storage: createMemoryStorage() });
     expect(game.getState().status).toBe('READY');
 
-    // Initial heading is RIGHT; LEFT is 180-degree opposite.
     expect(game.queueDirection('LEFT')).toBe(false);
     expect(game.getState().status).toBe('RUNNING');
 
-    // Accepts diagonal turn UP_RIGHT, then buffers second turn UP_LEFT.
     expect(game.queueDirection('UP_RIGHT')).toBe(true);
     expect(game.queueDirection('UP_LEFT')).toBe(true);
-    // Queue cap is 2.
     expect(game.queueDirection('LEFT')).toBe(false);
 
-    expect(game.getState().snake.turnQueue).toEqual(['UP_RIGHT', 'UP_LEFT']);
+    expect(game.getState().snakes[0].turnQueue).toEqual(['UP_RIGHT', 'UP_LEFT']);
   });
 
   it('rejects a second queued turn that reverses the first queued turn', () => {
@@ -130,7 +131,7 @@ describe('3.2 Dragon Ball spawning & computeTickMs', () => {
     expect(bonus?.isBonus).toBe(true);
 
     const state = game.getState();
-    const occupied = new Set(state.snake.segments.map((p) => `${p.x},${p.y}`));
+    const occupied = new Set(state.snakes[0].segments.map((p) => `${p.x},${p.y}`));
     for (const ball of state.dragonBalls) {
       expect(occupied.has(`${ball.position.x},${ball.position.y}`)).toBe(false);
     }
@@ -149,7 +150,7 @@ describe('3.2 Dragon Ball spawning & computeTickMs', () => {
   });
 });
 
-describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-dies hatch', () => {
+describe('3.3 Solo tick lifecycle, Dragon Ball skills, 10-eat egg laying & parent-dies hatch', () => {
   it('moves diagonally, wraps walls when enabled, and dies on solid wall collision', () => {
     const solidGame = new SnakeGame({
       config: { cols: 8, rows: 8, wrapWalls: false },
@@ -157,19 +158,14 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     });
     solidGame.queueDirection('UP_RIGHT');
     solidGame.step();
-    const afterDiag = solidGame.getState().snake.segments[0];
-    expect(afterDiag).toEqual({ x: 4, y: 3 });
+    expect(solidGame.getState().snakes[0].segments[0]).toEqual({ x: 4, y: 3 });
 
-    // Walk into top wall.
     for (let i = 0; i < 6; i += 1) {
       solidGame.step();
-      if (solidGame.getState().status === 'GAME_OVER') {
-        break;
-      }
+      if (solidGame.getState().status === 'GAME_OVER') break;
     }
     expect(solidGame.getState().status).toBe('GAME_OVER');
 
-    // Wrap-around mode wraps cleanly across boundaries.
     const wrapGame = new SnakeGame({
       config: { cols: 8, rows: 8, wrapWalls: true },
       storage: createMemoryStorage(),
@@ -179,18 +175,16 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
       wrapGame.step();
     }
     expect(wrapGame.getState().status).toBe('RUNNING');
-    expect(wrapGame.getState().snake.segments[0].y).toBeGreaterThanOrEqual(0);
-    expect(wrapGame.getState().snake.segments[0].y).toBeLessThan(8);
+    expect(wrapGame.getState().snakes[0].segments[0].y).toBeGreaterThanOrEqual(0);
+    expect(wrapGame.getState().snakes[0].segments[0].y).toBeLessThan(8);
   });
 
   it('allows stepping into the vacated tail cell without false self-collision', () => {
     const game = new SnakeGame({
       config: { cols: 10, rows: 10, initialLength: 4 },
-      rng: () => 0.99, // spawn ball far at bottom-right away from loop
+      rng: () => 0.99,
       storage: createMemoryStorage(),
     });
-    // Initial length 4 heading RIGHT: segments [(4,5), (3,5), (2,5), (1,5)]
-    // Perform a 2x2 clockwise loop: DOWN -> LEFT -> UP -> RIGHT so head enters vacated tail.
     game.queueDirection('DOWN');
     game.step();
     game.queueDirection('LEFT');
@@ -201,7 +195,6 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
   });
 
   it('grants higher score and faster skill progression for higher-star Dragon Balls', () => {
-    // Low rng -> 1-star Dragon Ball at (0,0)
     const lowStarGame = new SnakeGame({
       config: { cols: 10, rows: 10, wrapWalls: true, bonusSpawnChance: 0 },
       rng: () => 0.01,
@@ -215,10 +208,9 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     }
     const lowState = lowStarGame.getState();
     expect(lowState.score).toBe(10);
-    expect(lowState.snake.skills.xp).toBe(1);
-    expect(lowState.snake.skills.level).toBe(1);
+    expect(lowState.snakes[0].skills.xp).toBe(1);
+    expect(lowState.snakes[0].skills.level).toBe(1);
 
-    // High rng -> 7-star Dragon Ball, immediately leveling up to Lv 2 (Magnet + 1.25x)
     const highStarGame = new SnakeGame({
       config: { cols: 10, rows: 10, wrapWalls: true, bonusSpawnChance: 0 },
       rng: () => 0.99,
@@ -232,15 +224,15 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     }
     const highState = highStarGame.getState();
     expect(highState.score).toBe(70);
-    expect(highState.snake.skills.xp).toBe(7);
-    expect(highState.snake.skills.level).toBe(2);
-    expect(highState.snake.skills.magnetRadius).toBe(1);
+    expect(highState.snakes[0].skills.xp).toBe(7);
+    expect(highState.snakes[0].skills.level).toBe(2);
+    expect(highState.snakes[0].skills.magnetRadius).toBe(1);
   });
 
   it('uses Spirit Shield to survive a fatal wall collision', () => {
     const game = new SnakeGame({
       config: { cols: 8, rows: 8, wrapWalls: false, bonusSpawnChance: 0 },
-      rng: () => 0.99, // 7-star balls: 3 balls -> 21 XP -> Lv 3 unlocks 1 Spirit Shield
+      rng: () => 0.99,
       storage: createMemoryStorage(),
     });
     game.start();
@@ -250,10 +242,9 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
       const events = steerAndStepToward(game, target);
       if (events.some((e) => e.type === 'eat_dragon_ball')) eaten += 1;
     }
-    expect(game.getState().snake.skills.shieldCharges).toBeGreaterThanOrEqual(1);
+    expect(game.getState().snakes[0].skills.shieldCharges).toBeGreaterThanOrEqual(1);
 
-    // Deliberately steer into nearest wall and confirm shield_break saves the snake.
-    const shieldsBefore = game.getState().snake.skills.shieldCharges;
+    const shieldsBefore = game.getState().snakes[0].skills.shieldCharges;
     let shieldBroke = false;
     game.queueDirection('LEFT');
     for (let i = 0; i < 12; i += 1) {
@@ -266,7 +257,7 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     }
     expect(shieldBroke).toBe(true);
     expect(game.getState().status).toBe('RUNNING');
-    expect(game.getState().snake.skills.shieldCharges).toBe(shieldsBefore - 1);
+    expect(game.getState().snakes[0].skills.shieldCharges).toBe(shieldsBefore - 1);
   });
 
   it('lays an egg after 10 Dragon Balls, kills old snake on hatch, leaves edible remnants in legacy_feast, and lets Gen 2 repeat', () => {
@@ -296,8 +287,7 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     let hatchedGen2 = false;
 
     for (let step = 0; step < 500 && !hatchedGen2; step += 1) {
-      const state = game.getState();
-      const target = state.dragonBalls[0].position;
+      const target = game.getState().dragonBalls[0].position;
       const events = steerAndStepToward(game, target);
       for (const ev of events) {
         if (ev.type === 'egg_laid') eggLaid = true;
@@ -313,26 +303,22 @@ describe('3.3 step lifecycle, Dragon Ball skills, 10-eat egg laying & parent-die
     const gen2State = game.getState();
     expect(gen2State.generation).toBe(2);
     expect(gen2State.totalHatched).toBe(1);
-    expect(gen2State.snake.alive).toBe(true);
-    expect(gen2State.snake.eatCount).toBe(0);
-    expect(gen2State.snake.skills.xp).toBeGreaterThan(0); // inherited 50% parent XP
-    expect(gen2State.remnants.length).toBeGreaterThan(0); // dead parent segments available to eat
+    expect(gen2State.snakes[0].alive).toBe(true);
+    expect(gen2State.snakes[0].eatCount).toBe(0);
+    expect(gen2State.snakes[0].skills.xp).toBeGreaterThan(0);
+    expect(gen2State.remnants.length).toBeGreaterThan(0);
 
-    // Verify Gen 2 can eat a dead parent remnant segment for bonus points & growth.
     const scoreBeforeRemnant = gen2State.score;
     let ateRemnant = false;
     for (let step = 0; step < 120 && !ateRemnant; step += 1) {
       const rem = game.getState().remnants[0];
       if (!rem) break;
       const events = steerAndStepToward(game, rem.position);
-      if (events.some((e) => e.type === 'eat_remnant')) {
-        ateRemnant = true;
-      }
+      if (events.some((e) => e.type === 'eat_remnant')) ateRemnant = true;
     }
     expect(ateRemnant).toBe(true);
     expect(game.getState().score).toBeGreaterThan(scoreBeforeRemnant);
 
-    // Verify Gen 2 also lays its own egg after eating 10 Dragon Balls and hatches Gen 3!
     let hatchedGen3 = false;
     for (let step = 0; step < 600 && !hatchedGen3; step += 1) {
       const target = game.getState().dragonBalls[0].position;
@@ -391,7 +377,7 @@ describe('3.4 lifecycle controls', () => {
 
     game.togglePause();
     expect(game.getState().status).toBe('PAUSED');
-    expect(game.step()).toEqual([]); // does not advance while paused
+    expect(game.step()).toEqual([]);
 
     game.togglePause();
     expect(game.getState().status).toBe('RUNNING');
@@ -401,7 +387,6 @@ describe('3.4 lifecycle controls', () => {
     expect(game.getState().wrapWalls).toBe(true);
     expect(game.getState().hatchMode).toBe('fresh_journey');
 
-    // Dashing stays inactive until Lv 4 unlocks it.
     game.setDashing(true);
     expect(game.getState().dashing).toBe(false);
 
@@ -410,7 +395,146 @@ describe('3.4 lifecycle controls', () => {
     expect(resetState.status).toBe('READY');
     expect(resetState.score).toBe(0);
     expect(resetState.generation).toBe(1);
-    expect(resetState.egg).toBeNull();
+    expect(resetState.eggs).toEqual([]);
     expect(resetState.remnants).toEqual([]);
+  });
+});
+
+describe('Multiplayer: distinct colors, enemy-body kills, body food drops & Spirit Shield save', () => {
+  it('spawns snakes with distinct colors and independent P1/P2 controls in local_2p', () => {
+    const game = new SnakeGame({
+      config: { mode: 'local_2p', cols: 20, rows: 20 },
+      storage: createMemoryStorage(),
+    });
+    const state = game.getState();
+    expect(state.snakes).toHaveLength(2);
+    expect(state.snakes[0].paletteIndex).toBe(0);
+    expect(state.snakes[1].paletteIndex).toBe(1);
+    expect(state.snakes[0].label).toBe('P1');
+    expect(state.snakes[1].label).toBe('P2');
+
+    game.queueDirection('UP_RIGHT', 0);
+    game.queueDirection('DOWN_LEFT', 1);
+    game.step();
+
+    const after = game.getState();
+    expect(after.snakes[0].direction).toBe('UP_RIGHT');
+    expect(after.snakes[1].direction).toBe('DOWN_LEFT');
+  });
+
+  it('kills an unshielded snake hitting another snake body, drops Dragon Balls along its body, and crowns survivor', () => {
+    const game = new SnakeGame({
+      config: { mode: 'local_2p', cols: 20, rows: 20, bonusSpawnChance: 0 },
+      rng: () => 0.01,
+      storage: createMemoryStorage(),
+    });
+    game.start();
+
+    // P1 starts at x=4,y=10 moving RIGHT; P2 starts at x=15,y=10 moving LEFT.
+    // Turn P2 UP for 1 step then LEFT so P1 hits P2's body segment cleanly.
+    // Actually: keep P1 moving straight RIGHT, steer P2 into P1's body path:
+    // At tick 0: P1 head=(4,10), body=(3,10),(2,10); P2 head=(15,10) moving LEFT.
+    // Both move along y=10 -> after 5 ticks P1=(9,10) and P2=(10,10) head-on!
+    // Let's steer P2 UP once, LEFT 6 times, DOWN once so P2 head hits P1's body!
+    game.queueDirection('UP', 1);
+    game.step();
+    game.queueDirection('LEFT', 1);
+    for (let i = 0; i < 6; i += 1) {
+      game.step();
+    }
+    // Now P1 has moved RIGHT across y=10 (around x=11,10; 10,10; 9,10) and P2 is at (9,9)!
+    // Wait: let's steer P2 directly onto P1's current body segment!
+    const snap = game.getState();
+    const p1BodyTarget = snap.snakes[0].segments[1];
+    const p2Head = snap.snakes[1].segments[0];
+    const dx = Math.sign(p1BodyTarget.x - p2Head.x);
+    const dy = Math.sign(p1BodyTarget.y - p2Head.y);
+    if (dx === 0 && dy > 0) game.queueDirection('DOWN', 1);
+    else if (dx < 0 && dy > 0) game.queueDirection('DOWN_LEFT', 1);
+    else if (dx > 0 && dy > 0) game.queueDirection('DOWN_RIGHT', 1);
+
+    const ballsBefore = snap.dragonBalls.length;
+    const p2BodyCoords = snap.snakes[1].segments.map((p) => `${p.x},${p.y}`);
+    const events = game.step();
+
+    const elim = events.find((e) => e.type === 'snake_eliminated');
+    expect(elim).toBeDefined();
+    if (elim && elim.type === 'snake_eliminated') {
+      expect(elim.slotIndex).toBe(1);
+      expect(elim.droppedFoodCount).toBeGreaterThan(0);
+    }
+
+    const finalState = game.getState();
+    expect(finalState.snakes[0].alive).toBe(true);
+    expect(finalState.snakes[1].alive).toBe(false);
+    expect(finalState.status).toBe('WON');
+    expect(finalState.winnerSlot).toBe(0);
+    expect(finalState.dragonBalls.length).toBeGreaterThan(ballsBefore);
+
+    // Confirm dropped Dragon Balls sit on P2's body coordinates.
+    const ballKeys = new Set(finalState.dragonBalls.map((b) => `${b.position.x},${b.position.y}`));
+    const overlapCount = p2BodyCoords.filter((k) => ballKeys.has(k)).length;
+    expect(overlapCount).toBeGreaterThan(0);
+  });
+
+  it('saves a snake with active Spirit Shield when colliding with another snake body', () => {
+    const game = new SnakeGame({
+      config: { mode: 'local_2p', cols: 16, rows: 16, bonusSpawnChance: 0 },
+      rng: () => 0.99, // spawns 7-star Dragon Balls so P1 reaches Lv3 (Spirit Shield) fast
+      storage: createMemoryStorage(),
+    });
+    game.start();
+
+    // Feed P1 3 high-star balls while parking P2 in a safe corner loop.
+    let p1Eaten = 0;
+    for (let step = 0; step < 120 && p1Eaten < 3; step += 1) {
+      const s = game.getState();
+      if (!s.snakes[0].alive || !s.snakes[1].alive) break;
+      const target = s.dragonBalls[0].position;
+      // Keep P2 circling safely at bottom-right away from P1.
+      const p2Dir: Direction8 =
+        step % 4 === 0 ? 'UP' : step % 4 === 1 ? 'LEFT' : step % 4 === 2 ? 'DOWN' : 'RIGHT';
+      game.queueDirection(p2Dir, 1);
+      const events = steerAndStepToward(game, target, 0);
+      if (events.some((e) => e.type === 'eat_dragon_ball' && e.slotIndex === 0)) {
+        p1Eaten += 1;
+      }
+    }
+
+    const beforeCrash = game.getState();
+    expect(beforeCrash.snakes[0].skills.shieldCharges).toBeGreaterThanOrEqual(1);
+
+    // Steer P1 directly toward P2's body and confirm Spirit Shield saves P1!
+    let shieldSavedP1 = false;
+    for (let step = 0; step < 40 && !shieldSavedP1; step += 1) {
+      const s = game.getState();
+      if (s.status !== 'RUNNING') break;
+      const p2Target = s.snakes[1].segments[1] ?? s.snakes[1].segments[0];
+      const events = steerAndStepToward(game, p2Target, 0);
+      if (events.some((e) => e.type === 'shield_break' && e.slotIndex === 0)) {
+        shieldSavedP1 = true;
+      }
+    }
+
+    expect(shieldSavedP1).toBe(true);
+    expect(game.getState().snakes[0].alive).toBe(true);
+  });
+
+  it('runs arena_bots mode with 1 human + distinct colored AI Dragon Bots', () => {
+    const game = new SnakeGame({
+      config: { mode: 'arena_bots', botCount: 2, cols: 20, rows: 20 },
+      storage: createMemoryStorage(),
+    });
+    const init = game.getState();
+    expect(init.snakes).toHaveLength(3);
+    expect(init.snakes.map((s) => s.paletteIndex)).toEqual([0, 1, 2]);
+    expect(init.snakes.map((s) => s.controller)).toEqual(['human_p1', 'bot', 'bot']);
+
+    game.start();
+    for (let i = 0; i < 10; i += 1) {
+      game.step();
+    }
+    const after = game.getState();
+    expect(after.snakes.some((s) => s.controller === 'bot' && s.alive)).toBe(true);
   });
 });

@@ -61,6 +61,7 @@ describe('storage persistence', () => {
       wrapWalls: false,
       hatchMode: 'legacy_feast',
       muted: false,
+      mode: 'solo',
     });
   });
 
@@ -100,11 +101,13 @@ describe('storage persistence', () => {
       wrapWalls: true,
       hatchMode: 'fresh_journey',
       muted: true,
+      mode: 'local_2p',
     });
     expect(updated).toEqual({
       wrapWalls: true,
       hatchMode: 'fresh_journey',
       muted: true,
+      mode: 'local_2p',
     });
     expect(loadPreferences()).toEqual(updated);
 
@@ -113,6 +116,7 @@ describe('storage persistence', () => {
       wrapWalls: true,
       hatchMode: 'fresh_journey',
       muted: false,
+      mode: 'local_2p',
     });
   });
 
@@ -131,6 +135,7 @@ describe('storage persistence', () => {
       wrapWalls: false,
       hatchMode: 'legacy_feast',
       muted: false,
+      mode: 'solo',
     });
   });
 });

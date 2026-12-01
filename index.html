@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dragon Snake — Dark Fantasy 8-Way Arcade</title>
+    <title>Dragon Snake — Multiplayer 8-Way Arcade</title>
   </head>
   <body>
     <div class="ambient-bg" aria-hidden="true">
@@ -35,30 +35,40 @@
           </div>
           <div>
             <h1>Dragon Snake</h1>
-            <p class="subtitle">8-Way Movement · 10-Eat Egg Rebirth</p>
+            <p class="subtitle">8-Way Multiplayer Arena · 10-Eat Egg Rebirth</p>
           </div>
         </div>
 
-        <div class="actions-row">
-          <button id="btn-hatch-mode" class="pill-btn" type="button" title="Toggle post-hatch mode">
-            <span class="pill-label">Hatch:</span>
-            <strong id="label-hatch-mode">Eat Old Snake</strong>
-          </button>
-          <button id="btn-wall-mode" class="pill-btn" type="button" title="Toggle walls (M)">
-            <span class="pill-label">Walls:</span>
-            <strong id="label-wall-mode">Solid</strong>
-          </button>
-          <button id="btn-sound" class="pill-btn" type="button" title="Toggle audio">
-            <strong id="label-sound">🔊 Sound</strong>
-          </button>
-          <button id="btn-pause" class="pill-btn accent-btn" type="button" title="Pause / Resume (Space)">
-            Pause
-          </button>
-          <button id="btn-restart" class="pill-btn danger-btn" type="button" title="Restart (R)">
-            Restart
-          </button>
+        <div class="controls-bar">
+          <div class="mode-group" role="group" aria-label="Game Mode">
+            <button id="btn-mode-solo" class="mode-btn active" data-mode="solo" type="button">Solo</button>
+            <button id="btn-mode-2p" class="mode-btn" data-mode="local_2p" type="button">2P Local</button>
+            <button id="btn-mode-bots" class="mode-btn" data-mode="arena_bots" type="button">vs Bots</button>
+          </div>
+
+          <div class="actions-row">
+            <button id="btn-hatch-mode" class="pill-btn" type="button" title="Toggle post-hatch mode">
+              <span class="pill-label">Hatch:</span>
+              <strong id="label-hatch-mode">Eat Old Snake</strong>
+            </button>
+            <button id="btn-wall-mode" class="pill-btn" type="button" title="Toggle walls (M)">
+              <span class="pill-label">Walls:</span>
+              <strong id="label-wall-mode">Solid</strong>
+            </button>
+            <button id="btn-sound" class="pill-btn" type="button" title="Toggle audio">
+              <strong id="label-sound">🔊 Sound</strong>
+            </button>
+            <button id="btn-pause" class="pill-btn accent-btn" type="button" title="Pause / Resume (Space)">
+              Pause
+            </button>
+            <button id="btn-restart" class="pill-btn danger-btn" type="button" title="Restart (R)">
+              Restart
+            </button>
+          </div>
         </div>
       </header>
+
+      <section id="players-bar" class="players-bar glass-panel hidden" aria-label="Multiplayer Scoreboard"></section>
 
       <section class="hud-grid" aria-label="Game HUD">
         <div class="hud-card glass-panel score-card">
@@ -128,11 +138,10 @@
           <div id="overlay" class="overlay visible" role="dialog" aria-live="polite">
             <div class="overlay-card glass-panel">
               <div id="overlay-badge" class="overlay-badge">READY</div>
-              <h2 id="overlay-title">Collect Dragon Balls. Evolve. Rebirth.</h2>
+              <h2 id="overlay-title">Collect Dragon Balls. Evolve. Outlast.</h2>
               <p id="overlay-desc">
-                Eat <strong>1★–7★ Dragon Balls</strong> to awaken dragon skills. Every
-                <strong>10 eats</strong> lays a mystic egg—when it hatches, the old snake falls and
-                your new generation rises!
+                Eat <strong>1★–7★ Dragon Balls</strong> to level up skills. Colliding with another
+                snake drops Dragon Balls along its body—unless a <strong>Spirit Shield</strong> saves you!
               </p>
 
               <div id="overlay-stats" class="overlay-stats hidden">
@@ -142,7 +151,7 @@
                 <div><span>Skill Level</span><strong id="final-skill">Lv 1</strong></div>
               </div>
 
-              <div class="controls-legend">
+              <div id="controls-legend" class="controls-legend">
                 <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Cardinal</span>
                 <span><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd> or Chords: Diagonal</span>
                 <span><kbd>Shift</kbd> Ki Dash</span>

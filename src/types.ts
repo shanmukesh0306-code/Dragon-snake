@@ -27,6 +27,12 @@ export const DIR_VECTORS: Record<Direction8, Point> = {
   DOWN_RIGHT: { x: 1, y: 1 },
 };
 
+/** Supported local single-player and multiplayer arena modes. */
+export type GameMode = 'solo' | 'local_2p' | 'arena_bots';
+
+/** Input controller type for each snake slot. */
+export type SnakeController = 'human_p1' | 'human_p2' | 'bot';
+
 /** Dragon Ball star tier (1-star through 7-star). */
 export type DragonBallStar = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -63,6 +69,9 @@ export type GameStatus = 'READY' | 'RUNNING' | 'PAUSED' | 'GAME_OVER' | 'WON';
 /** Active or newly hatched snake entity. */
 export interface SnakeEntity {
   id: number;
+  slotIndex: number;
+  label: string;
+  controller: SnakeController;
   generation: number;
   paletteIndex: number;
   segments: Point[];
@@ -71,6 +80,8 @@ export interface SnakeEntity {
   turnQueue: Direction8[];
   eatCount: number;
   pendingGrowth: number;
+  score: number;
+  dashing: boolean;
   alive: boolean;
   skills: SnakeSkills;
 }
@@ -78,9 +89,12 @@ export interface SnakeEntity {
 /** Incubating egg laid after a snake eats 10 Dragon Balls. */
 export interface EggEntity {
   id: number;
+  ownerSlotIndex: number;
+  paletteIndex: number;
   position: Point;
   parentGeneration: number;
   inheritedXp: number;
+  inheritedScore: number;
   ticksRemaining: number;
   totalTicks: number;
 }
@@ -130,67 +144,87 @@ export interface GameConfig {
   bonusDurationTicks: number;
   wrapWalls: boolean;
   hatchMode: HatchMode;
+  mode: GameMode;
+  botCount: number;
 }
 
 /** Domain events emitted during a simulation tick for audio and VFX hooks. */
 export type GameEvent =
   | {
       type: 'eat_dragon_ball';
+      slotIndex: number;
       position: Point;
       starLevel: DragonBallStar;
       points: number;
     }
   | {
       type: 'eat_remnant';
+      slotIndex: number;
       position: Point;
       points: number;
     }
   | {
       type: 'skill_up';
+      slotIndex: number;
       position: Point;
       newLevel: number;
     }
   | {
       type: 'shield_break';
+      slotIndex: number;
       position: Point;
       remainingCharges: number;
     }
   | {
       type: 'egg_laid';
+      slotIndex: number;
       position: Point;
       parentGeneration: number;
     }
   | {
       type: 'parent_died';
+      slotIndex: number;
       segments: Point[];
       generation: number;
       mode: HatchMode;
     }
   | {
       type: 'hatched';
+      slotIndex: number;
       position: Point;
       generation: number;
     }
   | {
+      type: 'snake_eliminated';
+      slotIndex: number;
+      label: string;
+      position: Point;
+      droppedFoodCount: number;
+    }
+  | {
       type: 'game_over';
       score: number;
+      winnerSlot: number | null;
     }
   | {
       type: 'won';
       score: number;
+      winnerSlot: number | null;
     };
 
 /** Complete observable snapshot of the game state. */
 export interface GameState {
+  mode: GameMode;
   status: GameStatus;
-  snake: SnakeEntity;
-  egg: EggEntity | null;
+  snakes: SnakeEntity[];
+  eggs: EggEntity[];
   remnants: RemnantSegment[];
   dragonBalls: DragonBall[];
   score: number;
   highScore: number;
   generation: number;
   totalHatched: number;
+  winnerSlot: number | null;
   wrapWalls: boolean;
   hatchMode: HatchMode;
   dashing: boolean;

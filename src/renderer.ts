@@ -20,10 +20,10 @@ export interface GenerationPalette {
 
 export const GENERATION_PALETTES: readonly GenerationPalette[] = [
   { head: '#34d399', mid: '#10b981', tail: '#06b6d4', glow: 'rgba(16, 185, 129, 0.55)' },
+  { head: '#fb7185', mid: '#f43f5e', tail: '#e11d48', glow: 'rgba(244, 63, 94, 0.55)' },
   { head: '#e879f9', mid: '#a855f7', tail: '#6366f1', glow: 'rgba(168, 85, 247, 0.55)' },
-  { head: '#fbbf24', mid: '#f59e0b', tail: '#ef4444', glow: 'rgba(245, 158, 11, 0.55)' },
-  { head: '#38bdf8', mid: '#3b82f6', tail: '#818cf8', glow: 'rgba(56, 189, 248, 0.55)' },
-  { head: '#fb7185', mid: '#f43f5e', tail: '#f97316', glow: 'rgba(244, 63, 94, 0.55)' },
+  { head: '#38bdf8', mid: '#0ea5e9', tail: '#2563eb', glow: 'rgba(56, 189, 248, 0.55)' },
+  { head: '#fbbf24', mid: '#f59e0b', tail: '#ea580c', glow: 'rgba(245, 158, 11, 0.55)' },
 ];
 
 /** Returns the color palette for a given generation index (cycles cleanly). */
@@ -223,6 +223,18 @@ export class SnakeRenderer {
           this.addFloatingText(cx, cy - cell * 0.6, `🐍 Gen ${ev.generation}!`, '#6ee7b7');
           break;
         }
+        case 'snake_eliminated': {
+          const cx = (ev.position.x + 0.5) * cell;
+          const cy = (ev.position.y + 0.5) * cell;
+          this.emitBurst(cx, cy, 24, '#fb7185');
+          this.addFloatingText(
+            cx,
+            cy - cell * 0.5,
+            `${ev.label} Fell! +${ev.droppedFoodCount}★`,
+            '#fda4af',
+          );
+          break;
+        }
         case 'game_over': {
           break;
         }
@@ -274,11 +286,16 @@ export class SnakeRenderer {
       this.drawDragonBall(ctx, ball, cell, timeMs);
     }
 
-    if (state.egg) {
-      this.drawEgg(ctx, state.egg, cell, timeMs);
+    for (const egg of state.eggs) {
+      this.drawEgg(ctx, egg, cell, timeMs);
     }
 
-    this.drawSnake(ctx, state, alpha, cell, timeMs);
+    const showLabels = state.mode !== 'solo';
+    for (const snake of state.snakes) {
+      if (snake.alive) {
+        this.drawSnake(ctx, snake, state.dragonBalls[0], showLabels, alpha, cell, timeMs);
+      }
+    }
     this.drawEffects(ctx);
   }
 
@@ -541,27 +558,28 @@ export class SnakeRenderer {
     const cy = (egg.position.y + 0.5) * cell;
     const progress = 1 - egg.ticksRemaining / Math.max(1, egg.totalTicks);
     const wobble = Math.sin(timeMs * 0.015) * (0.06 + progress * 0.14);
+    const palette = getGenerationPalette(egg.paletteIndex);
 
     ctx.save();
     ctx.translate(cx, cy);
 
     // Mystic ritual circle under the egg.
-    ctx.strokeStyle = 'rgba(240, 171, 252, 0.24)';
+    ctx.strokeStyle = palette.glow;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(0, 0, cell * 0.43, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.rotate(wobble);
-    ctx.shadowColor = 'rgba(232, 121, 249, 0.88)';
+    ctx.shadowColor = palette.glow;
     ctx.shadowBlur = 14;
 
     const rx = cell * 0.28;
     const ry = cell * 0.35;
     const grad = ctx.createRadialGradient(-rx * 0.25, -ry * 0.3, 2, 0, 0, ry);
     grad.addColorStop(0, '#fdf4ff');
-    grad.addColorStop(0.5, '#e879f9');
-    grad.addColorStop(1, '#6b21a8');
+    grad.addColorStop(0.5, palette.head);
+    grad.addColorStop(1, palette.tail);
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -586,7 +604,7 @@ export class SnakeRenderer {
 
     // Hatch progress ring.
     ctx.rotate(-wobble);
-    ctx.strokeStyle = 'rgba(240, 171, 252, 0.95)';
+    ctx.strokeStyle = palette.head;
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.arc(0, 0, cell * 0.43, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
@@ -597,12 +615,13 @@ export class SnakeRenderer {
 
   private drawSnake(
     ctx: CanvasRenderingContext2D,
-    state: GameState,
+    snake: SnakeEntity,
+    targetBall: DragonBall | undefined,
+    showLabel: boolean,
     alpha: number,
     cell: number,
     timeMs: number,
   ): void {
-    const snake = state.snake;
     const points = interpolateSnake(snake, alpha);
     if (points.length === 0) {
       return;
@@ -646,8 +665,8 @@ export class SnakeRenderer {
       const radius = cell * (0.43 - t * 0.14);
 
       ctx.save();
-      ctx.shadowColor = state.dashing ? 'rgba(56, 189, 248, 0.85)' : palette.glow;
-      ctx.shadowBlur = i === 0 ? (state.dashing ? 18 : 13) : 6;
+      ctx.shadowColor = snake.dashing ? 'rgba(56, 189, 248, 0.85)' : palette.glow;
+      ctx.shadowBlur = i === 0 ? (snake.dashing ? 18 : 13) : 6;
       ctx.fillStyle = i === 0 ? palette.head : t < 0.5 ? palette.mid : palette.tail;
 
       ctx.beginPath();
@@ -688,7 +707,19 @@ export class SnakeRenderer {
     }
 
     // Draw dragon horns & directional eyes on the head tracking nearest Dragon Ball.
-    this.drawSnakeEyes(ctx, headCx, headCy, cell, snake, state.dragonBalls[0]);
+    this.drawSnakeEyes(ctx, headCx, headCy, cell, snake, targetBall);
+
+    // Draw player/bot tag above head in multiplayer modes.
+    if (showLabel) {
+      ctx.save();
+      ctx.font = '700 10px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = palette.head;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      ctx.shadowBlur = 3;
+      ctx.fillText(snake.label, headCx, headCy - cell * 0.58);
+      ctx.restore();
+    }
   }
 
   private drawSnakeEyes(

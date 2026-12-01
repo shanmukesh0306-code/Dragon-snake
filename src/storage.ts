@@ -1,4 +1,4 @@
-import type { HatchMode } from './types.ts';
+import type { GameMode, HatchMode } from './types.ts';
 
 export interface StoredStats {
   highScore: number;
@@ -11,6 +11,7 @@ export interface StoredPreferences {
   wrapWalls: boolean;
   hatchMode: HatchMode;
   muted: boolean;
+  mode: GameMode;
 }
 
 export interface ScoreRecordResult {
@@ -33,6 +34,7 @@ const DEFAULT_PREFS: StoredPreferences = {
   wrapWalls: false,
   hatchMode: 'legacy_feast',
   muted: false,
+  mode: 'solo',
 };
 
 function resolveStorage(storage?: Storage): Storage | null {
@@ -139,11 +141,14 @@ export function loadPreferences(storage?: Storage): StoredPreferences {
 
     const hatchMode: HatchMode =
       parsed.hatchMode === 'fresh_journey' ? 'fresh_journey' : 'legacy_feast';
+    const mode: GameMode =
+      parsed.mode === 'local_2p' || parsed.mode === 'arena_bots' ? parsed.mode : 'solo';
 
     return {
       wrapWalls: typeof parsed.wrapWalls === 'boolean' ? parsed.wrapWalls : false,
       hatchMode,
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : false,
+      mode,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -160,6 +165,7 @@ export function savePreferences(
     wrapWalls: prefs.wrapWalls ?? current.wrapWalls,
     hatchMode: prefs.hatchMode ?? current.hatchMode,
     muted: prefs.muted ?? current.muted,
+    mode: prefs.mode ?? current.mode,
   };
 
   const store = resolveStorage(storage);

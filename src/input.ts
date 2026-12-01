@@ -1,49 +1,30 @@
 import type { Direction8 } from './types.ts';
 
-const DIRECT_DIAGONAL_KEYS: Record<string, Direction8> = {
+const P1_DIAGONALS: Record<string, Direction8> = {
   KeyQ: 'UP_LEFT',
-  Numpad7: 'UP_LEFT',
   KeyE: 'UP_RIGHT',
-  Numpad9: 'UP_RIGHT',
   KeyZ: 'DOWN_LEFT',
-  Numpad1: 'DOWN_LEFT',
   KeyC: 'DOWN_RIGHT',
+};
+
+const P2_DIAGONALS: Record<string, Direction8> = {
+  Numpad7: 'UP_LEFT',
+  Numpad9: 'UP_RIGHT',
+  Numpad1: 'DOWN_LEFT',
   Numpad3: 'DOWN_RIGHT',
 };
 
-const DIRECT_CARDINAL_KEYS: Record<string, Direction8> = {
-  ArrowUp: 'UP',
-  KeyW: 'UP',
-  Numpad8: 'UP',
-  ArrowDown: 'DOWN',
-  KeyS: 'DOWN',
-  Numpad2: 'DOWN',
-  ArrowLeft: 'LEFT',
-  KeyA: 'LEFT',
-  Numpad4: 'LEFT',
-  ArrowRight: 'RIGHT',
-  KeyD: 'RIGHT',
-  Numpad6: 'RIGHT',
+const ALL_DIAGONALS: Record<string, Direction8> = {
+  ...P1_DIAGONALS,
+  ...P2_DIAGONALS,
 };
 
-/** Resolves an 8-way direction from currently held keyboard codes (supporting chords). */
-export function resolveDirectionFromKeys(
-  pressedKeys: ReadonlySet<string>,
-  latestCode?: string,
+function resolveFromAxis(
+  up: boolean,
+  down: boolean,
+  left: boolean,
+  right: boolean,
 ): Direction8 | null {
-  if (latestCode && DIRECT_DIAGONAL_KEYS[latestCode]) {
-    return DIRECT_DIAGONAL_KEYS[latestCode];
-  }
-
-  const up =
-    pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW') || pressedKeys.has('Numpad8');
-  const down =
-    pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS') || pressedKeys.has('Numpad2');
-  const left =
-    pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA') || pressedKeys.has('Numpad4');
-  const right =
-    pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD') || pressedKeys.has('Numpad6');
-
   const vx = (right ? 1 : 0) - (left ? 1 : 0);
   const vy = (down ? 1 : 0) - (up ? 1 : 0);
 
@@ -55,12 +36,86 @@ export function resolveDirectionFromKeys(
   if (vx === 0 && vy === 1) return 'DOWN';
   if (vx === -1 && vy === 0) return 'LEFT';
   if (vx === 1 && vy === 0) return 'RIGHT';
+  return null;
+}
 
-  if (latestCode && DIRECT_CARDINAL_KEYS[latestCode]) {
-    return DIRECT_CARDINAL_KEYS[latestCode];
+/** Resolves an 8-way direction for single-player mode (all directional keys steer P1). */
+export function resolveDirectionFromKeys(
+  pressedKeys: ReadonlySet<string>,
+  latestCode?: string,
+): Direction8 | null {
+  if (latestCode && ALL_DIAGONALS[latestCode]) {
+    return ALL_DIAGONALS[latestCode];
   }
 
-  return null;
+  const up =
+    pressedKeys.has('ArrowUp') || pressedKeys.has('KeyW') || pressedKeys.has('Numpad8');
+  const down =
+    pressedKeys.has('ArrowDown') || pressedKeys.has('KeyS') || pressedKeys.has('Numpad2');
+  const left =
+    pressedKeys.has('ArrowLeft') || pressedKeys.has('KeyA') || pressedKeys.has('Numpad4');
+  const right =
+    pressedKeys.has('ArrowRight') || pressedKeys.has('KeyD') || pressedKeys.has('Numpad6');
+
+  return resolveFromAxis(up, down, left, right);
+}
+
+/**
+ * Resolves an independent 8-way direction in 2P Local mode:
+ * - Player 1: WASD + Q/E/Z/C
+ * - Player 2: Arrow keys (with chords) + Numpad 1-9
+ */
+export function resolvePlayerDirectionFromKeys(
+  player: 1 | 2,
+  pressedKeys: ReadonlySet<string>,
+  latestCode?: string,
+): Direction8 | null {
+  if (player === 1) {
+    if (latestCode && P1_DIAGONALS[latestCode]) {
+      return P1_DIAGONALS[latestCode];
+    }
+    const isP1Key =
+      !latestCode ||
+      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyC'].includes(latestCode);
+    if (!isP1Key) {
+      return null;
+    }
+    return resolveFromAxis(
+      pressedKeys.has('KeyW'),
+      pressedKeys.has('KeyS'),
+      pressedKeys.has('KeyA'),
+      pressedKeys.has('KeyD'),
+    );
+  }
+
+  if (latestCode && P2_DIAGONALS[latestCode]) {
+    return P2_DIAGONALS[latestCode];
+  }
+  const isP2Key =
+    !latestCode ||
+    [
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'Numpad8',
+      'Numpad2',
+      'Numpad4',
+      'Numpad6',
+      'Numpad7',
+      'Numpad9',
+      'Numpad1',
+      'Numpad3',
+    ].includes(latestCode);
+  if (!isP2Key) {
+    return null;
+  }
+  return resolveFromAxis(
+    pressedKeys.has('ArrowUp') || pressedKeys.has('Numpad8'),
+    pressedKeys.has('ArrowDown') || pressedKeys.has('Numpad2'),
+    pressedKeys.has('ArrowLeft') || pressedKeys.has('Numpad4'),
+    pressedKeys.has('ArrowRight') || pressedKeys.has('Numpad6'),
+  );
 }
 
 /** Quantizes a touch swipe delta (dx, dy) into one of the 8 directions. */

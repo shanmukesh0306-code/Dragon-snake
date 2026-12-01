@@ -30,6 +30,9 @@ describe('4.1 renderer geometry & interpolation helpers', () => {
   it('interpolates all segments of a SnakeEntity', () => {
     const snake: SnakeEntity = {
       id: 1,
+      slotIndex: 0,
+      label: 'P1',
+      controller: 'human_p1',
       generation: 1,
       paletteIndex: 0,
       segments: [
@@ -46,6 +49,8 @@ describe('4.1 renderer geometry & interpolation helpers', () => {
       turnQueue: [],
       eatCount: 0,
       pendingGrowth: 0,
+      score: 0,
+      dashing: false,
       alive: true,
       skills: createInitialSkills(0),
     };

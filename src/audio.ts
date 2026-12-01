@@ -98,6 +98,9 @@ export class SoundEngine {
         case 'hatched':
           this.playHatch();
           break;
+        case 'snake_eliminated':
+          this.playSnakeLost();
+          break;
         case 'game_over':
           this.playGameOver();
           break;
@@ -130,6 +133,10 @@ export class SoundEngine {
 
   playHatch(): void {
     this.playArpeggio([493.88, 659.25, 880], 0.07, 0.14, 'triangle');
+  }
+
+  playSnakeLost(): void {
+    this.playTone(340, 140, 0.22, 'sawtooth', 0.12);
   }
 
   playGameOver(): void {

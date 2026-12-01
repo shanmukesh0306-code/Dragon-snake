@@ -17,6 +17,11 @@ const ALL_DIRECTIONS: readonly Direction8[] = [
   'DOWN_LEFT',
 ];
 
+export interface SlotSpawnSetup {
+  head: Point;
+  direction: Direction8;
+}
+
 /** Returns the unit (dx, dy) step vector for an 8-way direction. */
 export function directionDelta(dir: Direction8): Point {
   const vec = DIR_VECTORS[dir];
@@ -55,7 +60,7 @@ export function pointKey(point: Point): string {
 
 /**
  * Chooses the 8-way direction with the longest clear runway from `origin`,
- * preventing newly hatched snakes from spawning directly into walls or obstacles.
+ * preventing newly hatched or shielded snakes from turning directly into obstacles.
  */
 export function findSafeSpawnDirection(
   origin: Point,
@@ -89,6 +94,55 @@ export function findSafeSpawnDirection(
   }
 
   return bestDir;
+}
+
+/** Computes balanced corner/lane spawn coordinates for up to 4 snakes. */
+export function getSlotSpawnSetup(
+  slotIndex: number,
+  totalSnakes: number,
+  cols: number,
+  rows: number,
+  initialLength: number,
+): SlotSpawnSetup {
+  if (totalSnakes <= 1) {
+    return {
+      head: {
+        x: Math.max(initialLength, Math.floor(cols / 3)),
+        y: Math.floor(rows / 2),
+      },
+      direction: 'RIGHT',
+    };
+  }
+
+  const leftX = Math.max(initialLength, Math.floor(cols * 0.22));
+  const rightX = Math.min(cols - 1 - initialLength, Math.floor(cols * 0.78));
+  const topY = Math.max(2, Math.floor(rows * 0.25));
+  const bottomY = Math.min(rows - 3, Math.floor(rows * 0.75));
+  const midY = Math.floor(rows / 2);
+
+  if (totalSnakes === 2) {
+    return slotIndex === 0
+      ? { head: { x: leftX, y: midY }, direction: 'RIGHT' }
+      : { head: { x: rightX, y: midY }, direction: 'LEFT' };
+  }
+
+  const setups: SlotSpawnSetup[] = [
+    { head: { x: leftX, y: topY }, direction: 'RIGHT' },
+    { head: { x: rightX, y: bottomY }, direction: 'LEFT' },
+    { head: { x: rightX, y: topY }, direction: 'LEFT' },
+    { head: { x: leftX, y: bottomY }, direction: 'RIGHT' },
+  ];
+  return setups[slotIndex % setups.length];
+}
+
+/** Determines the Dragon Ball star tier dropped along a fallen snake's body. */
+export function bodyDropStarLevel(skillLevel: number, isHead: boolean): DragonBallStar {
+  if (isHead) {
+    const tier = Math.min(7, Math.max(5, 4 + Math.floor(skillLevel / 2)));
+    return tier as DragonBallStar;
+  }
+  const tier = Math.min(4, Math.max(1, 1 + Math.floor((skillLevel - 1) / 2)));
+  return tier as DragonBallStar;
 }
 
 function computeProgressForXp(totalXp: number): {

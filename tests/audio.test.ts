@@ -86,12 +86,19 @@ describe('4.3 SoundEngine Web Audio synthesizer', () => {
 
     const beforeCount = oscillatorsCreated.length;
     engine.handleEvents([
-      { type: 'skill_up', position: { x: 2, y: 2 }, newLevel: 2 },
-      { type: 'egg_laid', position: { x: 3, y: 3 }, parentGeneration: 1 },
-      { type: 'hatched', position: { x: 3, y: 3 }, generation: 2 },
-      { type: 'shield_break', position: { x: 1, y: 1 }, remainingCharges: 0 },
-      { type: 'game_over', score: 100 },
+      { type: 'skill_up', slotIndex: 0, position: { x: 2, y: 2 }, newLevel: 2 },
+      { type: 'egg_laid', slotIndex: 0, position: { x: 3, y: 3 }, parentGeneration: 1 },
+      { type: 'hatched', slotIndex: 0, position: { x: 3, y: 3 }, generation: 2 },
+      { type: 'shield_break', slotIndex: 0, position: { x: 1, y: 1 }, remainingCharges: 0 },
+      {
+        type: 'snake_eliminated',
+        slotIndex: 1,
+        label: 'P2',
+        position: { x: 4, y: 4 },
+        droppedFoodCount: 3,
+      },
+      { type: 'game_over', score: 100, winnerSlot: 0 },
     ]);
-    expect(oscillatorsCreated.length).toBeGreaterThan(beforeCount + 8);
+    expect(oscillatorsCreated.length).toBeGreaterThan(beforeCount + 9);
   });
 });

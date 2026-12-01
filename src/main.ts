@@ -1,10 +1,14 @@
 import './style.css';
 import { SoundEngine } from './audio.ts';
 import { SnakeGame } from './game.ts';
-import { resolveDirectionFromKeys, resolveSwipeDirection } from './input.ts';
-import { SnakeRenderer } from './renderer.ts';
+import {
+  resolveDirectionFromKeys,
+  resolvePlayerDirectionFromKeys,
+  resolveSwipeDirection,
+} from './input.ts';
+import { getGenerationPalette, SnakeRenderer } from './renderer.ts';
 import { loadPreferences, savePreferences } from './storage.ts';
-import type { Direction8, GameState } from './types.ts';
+import type { Direction8, GameMode, GameState } from './types.ts';
 
 function requireEl<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -16,6 +20,7 @@ function requireEl<T extends HTMLElement>(id: string): T {
 
 const canvas = requireEl<HTMLCanvasElement>('game-canvas');
 const canvasFrame = requireEl<HTMLDivElement>('canvas-frame');
+const playersBar = requireEl<HTMLElement>('players-bar');
 const hudScore = requireEl<HTMLElement>('hud-score');
 const hudBest = requireEl<HTMLElement>('hud-best');
 const cardBest = requireEl<HTMLElement>('card-best');
@@ -34,6 +39,7 @@ const valShield = requireEl<HTMLElement>('val-shield');
 const chipDash = requireEl<HTMLElement>('chip-dash');
 const valDash = requireEl<HTMLElement>('val-dash');
 
+const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.mode-btn[data-mode]'));
 const btnHatchMode = requireEl<HTMLButtonElement>('btn-hatch-mode');
 const labelHatchMode = requireEl<HTMLElement>('label-hatch-mode');
 const btnWallMode = requireEl<HTMLButtonElement>('btn-wall-mode');
@@ -48,6 +54,7 @@ const overlayBadge = requireEl<HTMLElement>('overlay-badge');
 const overlayTitle = requireEl<HTMLElement>('overlay-title');
 const overlayDesc = requireEl<HTMLElement>('overlay-desc');
 const overlayStats = requireEl<HTMLElement>('overlay-stats');
+const controlsLegend = requireEl<HTMLElement>('controls-legend');
 const finalScore = requireEl<HTMLElement>('final-score');
 const finalBest = requireEl<HTMLElement>('final-best');
 const finalGen = requireEl<HTMLElement>('final-gen');
@@ -63,7 +70,7 @@ const audio = new SoundEngine({ muted: initialPrefs.muted });
 function computeBoardCssSize(): number {
   const containerWidth = canvasFrame.parentElement?.clientWidth ?? window.innerWidth;
   const maxWidth = Math.min(containerWidth - 28, window.innerWidth - 36, 520);
-  const maxHeight = Math.max(240, window.innerHeight - 310);
+  const maxHeight = Math.max(240, window.innerHeight - 330);
   const maxAllowed = Math.min(maxWidth, maxHeight);
   return Math.max(220, Math.floor(maxAllowed / 20) * 20);
 }
@@ -78,22 +85,66 @@ let tickAccumulatorMs = 0;
 let lastFrameMs = performance.now();
 let prevHighScore = game.getState().highScore;
 
+function syncPlayersBar(state: GameState): void {
+  if (state.mode === 'solo') {
+    playersBar.classList.add('hidden');
+    playersBar.innerHTML = '';
+    return;
+  }
+
+  playersBar.classList.remove('hidden');
+  playersBar.innerHTML = '';
+  for (const snake of state.snakes) {
+    const palette = getGenerationPalette(snake.paletteIndex);
+    const pill = document.createElement('div');
+    pill.className = `player-pill${snake.alive ? '' : ' dead'}`;
+    pill.style.borderColor = snake.alive ? palette.glow : 'rgba(148, 163, 184, 0.16)';
+
+    const idWrap = document.createElement('span');
+    idWrap.className = 'player-id';
+
+    const dot = document.createElement('span');
+    dot.className = 'player-dot';
+    dot.style.background = palette.head;
+    dot.style.boxShadow = `0 0 8px ${palette.glow}`;
+
+    const nameEl = document.createElement('span');
+    nameEl.textContent = snake.label;
+
+    idWrap.append(dot, nameEl);
+
+    const meta = document.createElement('span');
+    meta.className = 'player-meta';
+    meta.textContent = snake.alive
+      ? `${snake.score} pts · Lv${snake.skills.level}`
+      : `${snake.score} pts · KO`;
+
+    pill.append(idWrap, meta);
+    playersBar.appendChild(pill);
+  }
+}
+
 function syncHud(state: GameState): void {
+  const primary = state.snakes.find((s) => s.slotIndex === 0) ?? state.snakes[0];
   hudScore.textContent = String(state.score);
   hudBest.textContent = String(state.highScore);
-  cardBest.classList.toggle('new-record', state.score > 0 && state.score >= state.highScore && state.score > prevHighScore);
+  cardBest.classList.toggle(
+    'new-record',
+    state.score > 0 && state.score >= state.highScore && state.score > prevHighScore,
+  );
 
-  hudGen.textContent = `Gen ${state.generation}`;
+  hudGen.textContent = `Gen ${primary.generation}`;
 
-  const { skills } = state.snake;
+  const { skills } = primary;
   hudSkillLv.textContent = String(skills.level);
   hudSkillXp.textContent = `${skills.xp} / ${skills.nextLevelXp} XP`;
   const xpPct = Math.min(100, Math.round((skills.xp / Math.max(1, skills.nextLevelXp)) * 100));
   barSkillXp.style.width = `${xpPct}%`;
 
-  const eggProgress = state.egg ? game.config.eggEatThreshold : state.snake.eatCount;
-  hudEggCount.textContent = state.egg
-    ? `Hatching (${state.egg.ticksRemaining})`
+  const primaryEgg = state.eggs.find((e) => e.ownerSlotIndex === primary.slotIndex);
+  const eggProgress = primaryEgg ? game.config.eggEatThreshold : primary.eatCount;
+  hudEggCount.textContent = primaryEgg
+    ? `Hatching (${primaryEgg.ticksRemaining})`
     : `${eggProgress} / ${game.config.eggEatThreshold} ★`;
   barEgg.style.width = `${Math.min(100, Math.round((eggProgress / game.config.eggEatThreshold) * 100))}%`;
 
@@ -112,12 +163,17 @@ function syncHud(state: GameState): void {
   canvasFrame.classList.toggle('dashing', state.dashing);
   valDash.textContent = skills.dashUnlocked ? `${skills.dashEnergy}%` : 'Lv 4';
 
+  for (const btn of modeButtons) {
+    btn.classList.toggle('active', btn.dataset.mode === state.mode);
+  }
+
   labelHatchMode.textContent =
     state.hatchMode === 'legacy_feast' ? 'Eat Old Snake' : 'Fresh Journey';
   labelWallMode.textContent = state.wrapWalls ? 'Wrap' : 'Solid';
   labelSound.textContent = audio.isMuted() ? '🔇 Muted' : '🔊 Sound';
   btnPause.textContent = state.status === 'PAUSED' ? 'Resume' : 'Pause';
 
+  syncPlayersBar(state);
   syncOverlay(state);
 }
 
@@ -130,31 +186,61 @@ function syncOverlay(state: GameState): void {
   overlay.classList.add('visible');
   overlayBadge.classList.toggle('gameover', state.status === 'GAME_OVER');
 
+  controlsLegend.innerHTML =
+    state.mode === 'local_2p'
+      ? `<span><strong>P1:</strong> <kbd>WASD</kbd> + <kbd>QEZC</kbd> + <kbd>L-Shift</kbd></span>
+         <span><strong>P2:</strong> <kbd>Arrows</kbd> + <kbd>Numpad</kbd> + <kbd>R-Shift</kbd></span>
+         <span><kbd>Space</kbd> Pause · <kbd>M</kbd> Walls</span>`
+      : `<span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Cardinal</span>
+         <span><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd> or Chords: Diagonal</span>
+         <span><kbd>Shift</kbd> Ki Dash · <kbd>Space</kbd> Pause · <kbd>M</kbd> Walls</span>`;
+
   if (state.status === 'READY') {
     overlayBadge.textContent = 'READY';
-    overlayTitle.textContent = 'Collect Dragon Balls. Evolve. Rebirth.';
+    overlayTitle.textContent =
+      state.mode === 'solo'
+        ? 'Collect Dragon Balls. Evolve. Rebirth.'
+        : state.mode === 'local_2p'
+          ? '2-Player Dragon Duel'
+          : 'Arena vs AI Dragon Bots';
     overlayDesc.innerHTML =
-      'Eat <strong>1★–7★ Dragon Balls</strong> to level up skills. Every <strong>10 eats</strong> lays an egg—when it hatches, the old snake dies and your new generation continues!';
+      state.mode === 'solo'
+        ? 'Eat <strong>1★–7★ Dragon Balls</strong> to level up skills. Every <strong>10 eats</strong> lays an egg—when it hatches, the old snake falls and your new generation rises!'
+        : 'Outlast rival snakes! Hitting another snake’s body kills unless you hold a <strong>Spirit Shield</strong>—and fallen snakes drop <strong>Dragon Balls</strong> along their body!';
     overlayStats.classList.add('hidden');
-    btnOverlayAction.textContent = 'Start Game';
+    btnOverlayAction.textContent = 'Start Match';
   } else if (state.status === 'PAUSED') {
     overlayBadge.textContent = 'PAUSED';
     overlayTitle.textContent = 'Training Paused';
-    overlayDesc.textContent = 'Press Space, P, or click Resume to continue your generational run.';
+    overlayDesc.textContent = 'Press Space, P, or click Resume to continue.';
     overlayStats.classList.add('hidden');
     btnOverlayAction.textContent = 'Resume';
   } else {
+    const primary = state.snakes.find((s) => s.slotIndex === 0) ?? state.snakes[0];
+    const winner =
+      state.winnerSlot !== null
+        ? state.snakes.find((s) => s.slotIndex === state.winnerSlot)
+        : undefined;
+
     overlayBadge.textContent = state.status === 'WON' ? 'VICTORY' : 'GAME OVER';
-    overlayTitle.textContent =
-      state.status === 'WON' ? 'Dragon Mastered the Board!' : 'Journey Ended';
-    overlayDesc.textContent =
-      state.score > prevHighScore
-        ? 'New High Score achieved! Ready to hatch another lineage?'
-        : 'Press R, Enter, or click Play Again to start a fresh Generation 1.';
+    if (state.mode !== 'solo' && winner) {
+      overlayTitle.textContent = `🏆 ${winner.label} Wins the Arena!`;
+      overlayDesc.textContent = `Final scores: ${state.snakes
+        .map((s) => `${s.label} (${s.score})`)
+        .join(' · ')}`;
+    } else {
+      overlayTitle.textContent =
+        state.status === 'WON' ? 'Dragon Mastered the Board!' : 'Journey Ended';
+      overlayDesc.textContent =
+        state.score > prevHighScore
+          ? 'New High Score achieved! Ready to hatch another lineage?'
+          : 'Press R, Enter, or click Play Again to start a fresh match.';
+    }
+
     finalScore.textContent = String(state.score);
     finalBest.textContent = String(state.highScore);
-    finalGen.textContent = `Gen ${state.generation}`;
-    finalSkill.textContent = `Lv ${state.snake.skills.level}`;
+    finalGen.textContent = `Gen ${primary.generation}`;
+    finalSkill.textContent = `Lv ${primary.skills.level}`;
     overlayStats.classList.remove('hidden');
     btnOverlayAction.textContent = 'Play Again';
   }
@@ -163,6 +249,14 @@ function syncOverlay(state: GameState): void {
 function restartGame(): void {
   prevHighScore = game.getState().highScore;
   game.reset();
+  renderer.clearEffects();
+  tickAccumulatorMs = 0;
+  syncHud(game.getState());
+}
+
+function switchMode(mode: GameMode): void {
+  game.setMode(mode);
+  savePreferences({ mode });
   renderer.clearEffects();
   tickAccumulatorMs = 0;
   syncHud(game.getState());
@@ -187,6 +281,15 @@ function toggleSound(): void {
   audio.setMuted(nextMuted);
   savePreferences({ muted: nextMuted });
   syncHud(game.getState());
+}
+
+for (const btn of modeButtons) {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.mode as GameMode | undefined;
+    if (mode) {
+      switchMode(mode);
+    }
+  });
 }
 
 btnHatchMode.addEventListener('click', toggleHatchMode);
@@ -216,14 +319,17 @@ btnOverlayAction.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (ev) => {
-  if (
-    ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(ev.code)
-  ) {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(ev.code)) {
     ev.preventDefault();
   }
 
-  if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
-    game.setDashing(true);
+  const mode = game.getState().mode;
+  if (ev.code === 'ShiftLeft') {
+    game.setDashing(true, 0);
+    return;
+  }
+  if (ev.code === 'ShiftRight') {
+    game.setDashing(true, mode === 'local_2p' ? 1 : 0);
     return;
   }
 
@@ -251,21 +357,38 @@ window.addEventListener('keydown', (ev) => {
   }
 
   pressedKeys.add(ev.code);
-  const dir = resolveDirectionFromKeys(pressedKeys, ev.code);
-  if (dir) {
-    game.queueDirection(dir);
-    syncHud(game.getState());
+  if (mode === 'local_2p') {
+    const p1Dir = resolvePlayerDirectionFromKeys(1, pressedKeys, ev.code);
+    if (p1Dir) {
+      game.queueDirection(p1Dir, 0);
+    }
+    const p2Dir = resolvePlayerDirectionFromKeys(2, pressedKeys, ev.code);
+    if (p2Dir) {
+      game.queueDirection(p2Dir, 1);
+    }
+    if (p1Dir || p2Dir) {
+      syncHud(game.getState());
+    }
+  } else {
+    const dir = resolveDirectionFromKeys(pressedKeys, ev.code);
+    if (dir) {
+      game.queueDirection(dir, 0);
+      syncHud(game.getState());
+    }
   }
 });
 
 window.addEventListener('keyup', (ev) => {
   pressedKeys.delete(ev.code);
-  if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
-    game.setDashing(false);
+  const mode = game.getState().mode;
+  if (ev.code === 'ShiftLeft') {
+    game.setDashing(false, 0);
+  } else if (ev.code === 'ShiftRight') {
+    game.setDashing(false, mode === 'local_2p' ? 1 : 0);
   }
 });
 
-// Touch swipe gestures on the canvas.
+// Touch swipe gestures on the canvas steer Player 1.
 let touchStart: { x: number; y: number } | null = null;
 canvas.addEventListener(
   'touchstart',
@@ -289,7 +412,7 @@ canvas.addEventListener(
         touch.clientY - touchStart.y,
       );
       if (dir) {
-        game.queueDirection(dir);
+        game.queueDirection(dir, 0);
         syncHud(game.getState());
       }
     }
@@ -298,20 +421,20 @@ canvas.addEventListener(
   { passive: true },
 );
 
-// On-screen 8-way D-pad buttons.
+// On-screen 8-way D-pad buttons steer Player 1.
 document.querySelectorAll<HTMLButtonElement>('.dpad-btn[data-dir]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const dir = btn.dataset.dir as Direction8 | undefined;
     if (dir) {
-      game.queueDirection(dir);
+      game.queueDirection(dir, 0);
       syncHud(game.getState());
     }
   });
 });
 
-btnTouchDash.addEventListener('pointerdown', () => game.setDashing(true));
-btnTouchDash.addEventListener('pointerup', () => game.setDashing(false));
-btnTouchDash.addEventListener('pointercancel', () => game.setDashing(false));
+btnTouchDash.addEventListener('pointerdown', () => game.setDashing(true, 0));
+btnTouchDash.addEventListener('pointerup', () => game.setDashing(false, 0));
+btnTouchDash.addEventListener('pointercancel', () => game.setDashing(false, 0));
 
 function frameLoop(nowMs: number): void {
   const dtMs = Math.min(100, Math.max(0, nowMs - lastFrameMs));

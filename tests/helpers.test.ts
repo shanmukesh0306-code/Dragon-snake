@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyDragonBallXp,
+  bodyDropStarLevel,
   createInitialSkills,
   directionDelta,
   findSafeSpawnDirection,
+  getSlotSpawnSetup,
   isOppositeDirection,
   isWithinBounds,
   pointKey,
@@ -123,5 +125,29 @@ describe('createInitialSkills & applyDragonBallXp', () => {
     expect(lv4.skills.level).toBe(4);
     expect(lv4.skills.dashUnlocked).toBe(true);
     expect(lv4.skills.dashEnergy).toBe(100);
+  });
+});
+
+describe('getSlotSpawnSetup & bodyDropStarLevel', () => {
+  it('places multiplayer snakes in distinct non-overlapping positions', () => {
+    const p1 = getSlotSpawnSetup(0, 4, 20, 20, 3);
+    const p2 = getSlotSpawnSetup(1, 4, 20, 20, 3);
+    const p3 = getSlotSpawnSetup(2, 4, 20, 20, 3);
+    const p4 = getSlotSpawnSetup(3, 4, 20, 20, 3);
+
+    const heads = new Set([
+      pointKey(p1.head),
+      pointKey(p2.head),
+      pointKey(p3.head),
+      pointKey(p4.head),
+    ]);
+    expect(heads.size).toBe(4);
+  });
+
+  it('scales dropped Dragon Ball stars by skill level and head/body segment', () => {
+    expect(bodyDropStarLevel(1, false)).toBe(1);
+    expect(bodyDropStarLevel(1, true)).toBe(5);
+    expect(bodyDropStarLevel(5, false)).toBe(3);
+    expect(bodyDropStarLevel(6, true)).toBe(7);
   });
 });
