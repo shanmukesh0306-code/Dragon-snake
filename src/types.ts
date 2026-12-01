@@ -1,0 +1,197 @@
+/** Integer grid coordinate. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Eight-way movement directions (cardinal + diagonal). */
+export type Direction8 =
+  | 'UP'
+  | 'DOWN'
+  | 'LEFT'
+  | 'RIGHT'
+  | 'UP_LEFT'
+  | 'UP_RIGHT'
+  | 'DOWN_LEFT'
+  | 'DOWN_RIGHT';
+
+/** Unit grid step vectors for each of the 8 directions. */
+export const DIR_VECTORS: Record<Direction8, Point> = {
+  UP: { x: 0, y: -1 },
+  DOWN: { x: 0, y: 1 },
+  LEFT: { x: -1, y: 0 },
+  RIGHT: { x: 1, y: 0 },
+  UP_LEFT: { x: -1, y: -1 },
+  UP_RIGHT: { x: 1, y: -1 },
+  DOWN_LEFT: { x: -1, y: 1 },
+  DOWN_RIGHT: { x: 1, y: 1 },
+};
+
+/** Dragon Ball star tier (1-star through 7-star). */
+export type DragonBallStar = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** Dragon Ball food item spawned on the playfield. */
+export interface DragonBall {
+  id: number;
+  position: Point;
+  starLevel: DragonBallStar;
+  isBonus: boolean;
+  ticksRemaining?: number;
+  totalTicks?: number;
+}
+
+/** Progressive skill state unlocked and scaled by Dragon Ball levels. */
+export interface SnakeSkills {
+  level: number;
+  xp: number;
+  nextLevelXp: number;
+  scoreMultiplier: number;
+  magnetRadius: number;
+  shieldCharges: number;
+  maxShieldCharges: number;
+  dashEnergy: number;
+  maxDashEnergy: number;
+  dashUnlocked: boolean;
+}
+
+/** Behavior when an incubated egg hatches and the parent snake dies. */
+export type HatchMode = 'legacy_feast' | 'fresh_journey';
+
+/** Overall lifecycle state of the game session. */
+export type GameStatus = 'READY' | 'RUNNING' | 'PAUSED' | 'GAME_OVER' | 'WON';
+
+/** Active or newly hatched snake entity. */
+export interface SnakeEntity {
+  id: number;
+  generation: number;
+  paletteIndex: number;
+  segments: Point[];
+  prevSegments: Point[];
+  direction: Direction8;
+  turnQueue: Direction8[];
+  eatCount: number;
+  pendingGrowth: number;
+  alive: boolean;
+  skills: SnakeSkills;
+}
+
+/** Incubating egg laid after a snake eats 10 Dragon Balls. */
+export interface EggEntity {
+  id: number;
+  position: Point;
+  parentGeneration: number;
+  inheritedXp: number;
+  ticksRemaining: number;
+  totalTicks: number;
+}
+
+/** Edible remnant left behind by a dead parent snake in legacy_feast mode. */
+export interface RemnantSegment {
+  position: Point;
+  paletteIndex: number;
+  points: number;
+}
+
+/** Visual particle emitted by renderer FX. */
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  color: string;
+  alpha: number;
+  life: number;
+  maxLife: number;
+}
+
+/** Floating canvas popup text for scores, skill-ups, and hatching. */
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+/** Configurable game rules and tuning parameters. */
+export interface GameConfig {
+  cols: number;
+  rows: number;
+  initialLength: number;
+  baseTickMs: number;
+  minTickMs: number;
+  speedStepMs: number;
+  dashSpeedFactor: number;
+  eggEatThreshold: number;
+  eggIncubationTicks: number;
+  bonusSpawnChance: number;
+  bonusDurationTicks: number;
+  wrapWalls: boolean;
+  hatchMode: HatchMode;
+}
+
+/** Domain events emitted during a simulation tick for audio and VFX hooks. */
+export type GameEvent =
+  | {
+      type: 'eat_dragon_ball';
+      position: Point;
+      starLevel: DragonBallStar;
+      points: number;
+    }
+  | {
+      type: 'eat_remnant';
+      position: Point;
+      points: number;
+    }
+  | {
+      type: 'skill_up';
+      position: Point;
+      newLevel: number;
+    }
+  | {
+      type: 'shield_break';
+      position: Point;
+      remainingCharges: number;
+    }
+  | {
+      type: 'egg_laid';
+      position: Point;
+      parentGeneration: number;
+    }
+  | {
+      type: 'parent_died';
+      segments: Point[];
+      generation: number;
+      mode: HatchMode;
+    }
+  | {
+      type: 'hatched';
+      position: Point;
+      generation: number;
+    }
+  | {
+      type: 'game_over';
+      score: number;
+    }
+  | {
+      type: 'won';
+      score: number;
+    };
+
+/** Complete observable snapshot of the game state. */
+export interface GameState {
+  status: GameStatus;
+  snake: SnakeEntity;
+  egg: EggEntity | null;
+  remnants: RemnantSegment[];
+  dragonBalls: DragonBall[];
+  score: number;
+  highScore: number;
+  generation: number;
+  totalHatched: number;
+  wrapWalls: boolean;
+  hatchMode: HatchMode;
+  dashing: boolean;
+}

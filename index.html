@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dragon Snake — Dark Fantasy 8-Way Arcade</title>
+  </head>
+  <body>
+    <div class="ambient-bg" aria-hidden="true">
+      <div class="dragon-scales-layer"></div>
+      <div class="ambient-orb orb-1"></div>
+      <div class="ambient-orb orb-2"></div>
+      <div class="ambient-orb orb-3"></div>
+    </div>
+
+    <main class="app-shell">
+      <header class="top-bar glass-panel">
+        <div class="brand">
+          <div class="brand-badge" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="34" height="34" class="crest-svg">
+              <defs>
+                <radialGradient id="orbGrad" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stop-color="#fef08a" />
+                  <stop offset="45%" stop-color="#f59e0b" />
+                  <stop offset="100%" stop-color="#c2410c" />
+                </radialGradient>
+              </defs>
+              <circle cx="20" cy="20" r="16" fill="url(#orbGrad)" stroke="#fde68a" stroke-width="1.4" />
+              <ellipse cx="14" cy="13" rx="4.5" ry="2.2" transform="rotate(-28 14 13)" fill="rgba(255,255,255,0.45)" />
+              <path
+                d="M20 11.5l2.2 4.6 5.1.7-3.7 3.6.9 5-4.5-2.4-4.5 2.4.9-5-3.7-3.6 5.1-.7z"
+                fill="#b91c1c"
+              />
+            </svg>
+          </div>
+          <div>
+            <h1>Dragon Snake</h1>
+            <p class="subtitle">8-Way Movement · 10-Eat Egg Rebirth</p>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button id="btn-hatch-mode" class="pill-btn" type="button" title="Toggle post-hatch mode">
+            <span class="pill-label">Hatch:</span>
+            <strong id="label-hatch-mode">Eat Old Snake</strong>
+          </button>
+          <button id="btn-wall-mode" class="pill-btn" type="button" title="Toggle walls (M)">
+            <span class="pill-label">Walls:</span>
+            <strong id="label-wall-mode">Solid</strong>
+          </button>
+          <button id="btn-sound" class="pill-btn" type="button" title="Toggle audio">
+            <strong id="label-sound">🔊 Sound</strong>
+          </button>
+          <button id="btn-pause" class="pill-btn accent-btn" type="button" title="Pause / Resume (Space)">
+            Pause
+          </button>
+          <button id="btn-restart" class="pill-btn danger-btn" type="button" title="Restart (R)">
+            Restart
+          </button>
+        </div>
+      </header>
+
+      <section class="hud-grid" aria-label="Game HUD">
+        <div class="hud-card glass-panel score-card">
+          <span class="hud-label">Score</span>
+          <strong id="hud-score" class="hud-value gold-value">0</strong>
+        </div>
+
+        <div id="card-best" class="hud-card glass-panel">
+          <span class="hud-label">Best</span>
+          <strong id="hud-best" class="hud-value">0</strong>
+        </div>
+
+        <div class="hud-card glass-panel">
+          <span class="hud-label">Lineage</span>
+          <strong id="hud-gen" class="hud-value gen-value">Gen 1</strong>
+        </div>
+
+        <div class="hud-card glass-panel meter-card">
+          <div class="meter-header">
+            <span class="hud-label">Skill Lv <strong id="hud-skill-lv" class="lv-num">1</strong></span>
+            <span id="hud-skill-xp" class="meter-sub">0 / 6 XP</span>
+          </div>
+          <div class="progress-track">
+            <div id="bar-skill-xp" class="progress-fill skill-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="hud-card glass-panel meter-card">
+          <div class="meter-header">
+            <span class="hud-label">Egg Rebirth</span>
+            <span id="hud-egg-count" class="meter-sub">0 / 10 ★</span>
+          </div>
+          <div class="progress-track">
+            <div id="bar-egg" class="progress-fill egg-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="skills-strip glass-panel" aria-label="Active Snake Skills">
+        <div class="skill-chip active" id="chip-mult">
+          <span class="skill-name">✦ Multiplier</span>
+          <strong id="val-mult">1.00x</strong>
+        </div>
+        <div class="skill-chip" id="chip-magnet">
+          <span class="skill-name">◈ Magnet</span>
+          <strong id="val-magnet">Lv 2</strong>
+        </div>
+        <div class="skill-chip" id="chip-shield">
+          <span class="skill-name">🛡 Spirit Shield</span>
+          <strong id="val-shield">Lv 3</strong>
+        </div>
+        <div class="skill-chip" id="chip-dash">
+          <span class="skill-name">⚡ Ki Dash [Shift]</span>
+          <strong id="val-dash">Lv 4</strong>
+        </div>
+      </section>
+
+      <section class="stage-wrap">
+        <div class="canvas-frame glass-panel" id="canvas-frame">
+          <span class="corner-rune tl" aria-hidden="true"></span>
+          <span class="corner-rune tr" aria-hidden="true"></span>
+          <span class="corner-rune bl" aria-hidden="true"></span>
+          <span class="corner-rune br" aria-hidden="true"></span>
+
+          <canvas id="game-canvas" aria-label="Dragon Snake playfield"></canvas>
+
+          <div id="overlay" class="overlay visible" role="dialog" aria-live="polite">
+            <div class="overlay-card glass-panel">
+              <div id="overlay-badge" class="overlay-badge">READY</div>
+              <h2 id="overlay-title">Collect Dragon Balls. Evolve. Rebirth.</h2>
+              <p id="overlay-desc">
+                Eat <strong>1★–7★ Dragon Balls</strong> to awaken dragon skills. Every
+                <strong>10 eats</strong> lays a mystic egg—when it hatches, the old snake falls and
+                your new generation rises!
+              </p>
+
+              <div id="overlay-stats" class="overlay-stats hidden">
+                <div><span>Score</span><strong id="final-score">0</strong></div>
+                <div><span>Best</span><strong id="final-best">0</strong></div>
+                <div><span>Generation</span><strong id="final-gen">Gen 1</strong></div>
+                <div><span>Skill Level</span><strong id="final-skill">Lv 1</strong></div>
+              </div>
+
+              <div class="controls-legend">
+                <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Cardinal</span>
+                <span><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd> or Chords: Diagonal</span>
+                <span><kbd>Shift</kbd> Ki Dash</span>
+                <span><kbd>Space</kbd> Pause · <kbd>M</kbd> Walls</span>
+              </div>
+
+              <button id="btn-overlay-action" class="primary-btn" type="button">
+                Start Game
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="touch-controls" aria-label="Touch Controls">
+        <div class="dpad-grid">
+          <button class="dpad-btn" data-dir="UP_LEFT" type="button" aria-label="Up Left">↖</button>
+          <button class="dpad-btn" data-dir="UP" type="button" aria-label="Up">↑</button>
+          <button class="dpad-btn" data-dir="UP_RIGHT" type="button" aria-label="Up Right">↗</button>
+          <button class="dpad-btn" data-dir="LEFT" type="button" aria-label="Left">←</button>
+          <button class="dpad-btn dash-pad" id="btn-touch-dash" type="button" aria-label="Ki Dash">⚡</button>
+          <button class="dpad-btn" data-dir="RIGHT" type="button" aria-label="Right">→</button>
+          <button class="dpad-btn" data-dir="DOWN_LEFT" type="button" aria-label="Down Left">↙</button>
+          <button class="dpad-btn" data-dir="DOWN" type="button" aria-label="Down">↓</button>
+          <button class="dpad-btn" data-dir="DOWN_RIGHT" type="button" aria-label="Down Right">↘</button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
